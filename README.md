@@ -10,7 +10,7 @@ You can copy and paste this directly into your `README.md` file.
 
 This is a physically based raytracer built from scratch within the Godot Engine. Developed as the final project for my "Raytracer from Scratch" university module, it was awarded the highest possible grade. The project began as a pure GDScript implementation and evolved into a high-performance hybrid system, offloading the most computationally intensive tasks to a C++ GDExtension.
 
-![Your Render Here](https://via.placeholder.com/800x450.png?text=Showcase+Your+Best+Render+Here!)
+![rendered with this tool](./pic/render_20250512_193252.png)
 *(A sample image rendered with the project)*
 
 ## Key Features
