@@ -77,7 +77,8 @@ A brief overview of the key directories and files:
 ├── Material/               # Raytracing material resources (.tres) and scripts
 ├── Models/                 # 3D models and textures used in the scene
 ├── EnvMap/                 # HDRI environment maps
-└── ...```
+└── ...
+```
 
 ## How to Run
 
