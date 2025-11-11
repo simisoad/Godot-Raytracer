@@ -1,0 +1,414 @@
+
+	Color RayTracerInstanceCPP::trace_ray_internal(
+		const Vector3& ray_origin,
+		const Vector3& ray_direction_normalized,
+		const int depth,
+		const real_t current_medium_ior,
+		const CppMaterialData* const current_medium_mat_ptr
+	) {
+		if (ray_direction_normalized.length_squared() < cpp_tiny_epsilon * 0.5f || depth > settings_max_depth) {
+			return Color(0, 0, 0);
+		}
+
+		const SceneIntersectionResult closest_hit = intersect_scene_objects(ray_origin, ray_direction_normalized);
+
+		Color absorption_tint_for_current_segment(1, 1, 1, 1);
+		if (current_medium_mat_ptr && current_medium_mat_ptr->absorption_density > cpp_tiny_epsilon && closest_hit.hit) {
+			absorption_tint_for_current_segment = RayMathUtils::calculate_absorption_factor_only(
+				closest_hit.lambda,
+				current_medium_mat_ptr->absorption_color,
+				current_medium_mat_ptr->absorption_density
+			);
+		}
+
+		if (!closest_hit.hit) {
+			const bool env_map_valid = scene_env_map_image.is_valid();
+			const bool env_map_empty = env_map_valid ? scene_env_map_image->is_empty() : true;
+			const Color env_color = (env_map_valid && !env_map_empty)
+				? sample_environment_map_internal(ray_direction_normalized)
+				: Color(0.53f, 0.81f, 0.92f) * 0.5f;
+			return env_color * absorption_tint_for_current_segment;
+		}
+
+		if (closest_hit.material_index < 0 || closest_hit.material_index >= this->processed_materials_data.size()) {
+			return Color(0, 1, 1);
+		}
+		const CppMaterialData& mat = this->processed_materials_data[closest_hit.material_index];
+
+		const Vector3& hit_point = closest_hit.point;
+		const Vector3 N_geom = closest_hit.geometric_normal.normalized();
+		const Vector3 V = (ray_origin - hit_point).normalized();
+		Vector3 N_shading = N_geom;
+
+		Vector2 uv(0, 0);
+		bool has_uvs = false;
+		if (closest_hit.object_type == CPP_OBJECT_TYPE_TRIANGLE && !closest_hit.hit_triangle_dict.is_empty()) {
+			uv = interpolate_triangle_uv_internal(closest_hit.hit_triangle_dict, closest_hit.barycentric_coords);
+			has_uvs = true;
+		}
+
+		// Albedo
+		const bool albedo_img_valid = mat.albedo_image.is_valid();
+		const bool albedo_img_empty = albedo_img_valid ? mat.albedo_image->is_empty() : true;
+		Color base_albedo = mat.base_albedo_tint;
+		if (has_uvs && albedo_img_valid && !albedo_img_empty) {
+			base_albedo = RayMathUtils::sample_texture_cpp(mat.albedo_image, uv) * mat.base_albedo_tint;
+		}
+
+		// Roughness
+		const bool roughness_img_valid = mat.roughness_image.is_valid();
+		const bool roughness_img_empty = roughness_img_valid ? mat.roughness_image->is_empty() : true;
+		real_t roughness_val = mat.roughness_value;
+		if (has_uvs && roughness_img_valid && !roughness_img_empty) {
+			roughness_val = RayMathUtils::sample_texture_cpp(mat.roughness_image, uv).r;
+		}
+
+		// Metalness
+		const bool metalness_img_valid = mat.metalness_image.is_valid();
+		const bool metalness_img_empty = metalness_img_valid ? mat.metalness_image->is_empty() : true;
+		real_t metalness_val = mat.metalness_value;
+		if (has_uvs && metalness_img_valid && !metalness_img_empty) {
+			metalness_val = RayMathUtils::sample_texture_cpp(mat.metalness_image, uv).r;
+		}
+
+		// Emission
+		const bool emission_img_valid = mat.emission_image.is_valid();
+		const bool emission_img_empty = emission_img_valid ? mat.emission_image->is_empty() : true;
+		Color emission_color(0, 0, 0);
+		if (mat.emission_strength > cpp_tiny_epsilon) {
+			emission_color = mat.base_albedo_tint * mat.emission_strength;
+			if (has_uvs && emission_img_valid && !emission_img_empty) {
+				emission_color = RayMathUtils::sample_texture_cpp(mat.emission_image, uv) * mat.emission_strength;
+			}
+		}
+
+		// Normal Map
+		const bool normal_img_valid = mat.normal_image.is_valid();
+		const bool normal_img_empty = normal_img_valid ? mat.normal_image->is_empty() : true;
+		if (has_uvs && normal_img_valid && !normal_img_empty &&
+			closest_hit.object_type == CPP_OBJECT_TYPE_TRIANGLE && !closest_hit.hit_triangle_dict.is_empty()) {
+			const Basis tbn_matrix = get_triangle_tbn_internal(closest_hit.hit_triangle_dict, closest_hit.barycentric_coords, N_geom);
+			const Color normal_map_sample = RayMathUtils::sample_texture_cpp(mat.normal_image, uv);
+			Vector3 normal_tangent_space(normal_map_sample.r * 2.0f - 1.0f, normal_map_sample.g * 2.0f - 1.0f, 0.0f);
+			normal_tangent_space.z = Math::sqrt(Math::max(0.0f, 1.0f - normal_tangent_space.x * normal_tangent_space.x - normal_tangent_space.y * normal_tangent_space.y));
+			N_shading = tbn_matrix.xform(normal_tangent_space).normalized();
+			if (N_shading.dot(N_geom) < 0.0f) N_shading = N_geom;
+		}
+
+		const Color direct_light = calculate_direct_light_internal(closest_hit, V, base_albedo, roughness_val, metalness_val, N_shading);
+
+		Color indirect_light_contribution(0, 0, 0);
+
+		const real_t transparency = mat.transparency;
+		real_t next_ior_for_recursion = 1.0f;
+		const CppMaterialData* next_mat_ptr_for_recursion = nullptr;
+
+		if (transparency > cpp_tiny_epsilon && roughness_val < 0.1f) {
+			const bool entering_current_material = ray_direction_normalized.dot(N_geom) < 0;
+			if (depth < MAX_HYBRID_DEPTH) {
+				const real_t R_fresnel = RayMathUtils::calculate_fresnel_dielectric_cpp(ray_direction_normalized, N_geom, mat.refractive_index, current_medium_ior);
+				Color color_from_reflection(0, 0, 0), color_from_transmission(0, 0, 0);
+
+				if (R_fresnel > cpp_tiny_epsilon) {
+					const Vector3 reflect_dir = ray_direction_normalized.bounce(N_geom);
+					if (reflect_dir.length_squared() > cpp_tiny_epsilon) {
+						color_from_reflection = trace_ray_internal(
+							hit_point + N_geom * cpp_ray_epsilon_reflection,
+							reflect_dir.normalized(), depth + 1, current_medium_ior, current_medium_mat_ptr);
+					}
+				}
+				const real_t T_fresnel = 1.0f - R_fresnel;
+				if (T_fresnel > cpp_tiny_epsilon) {
+					const Vector3 N_corr = entering_current_material ? N_geom : -N_geom;
+					const real_t ior_target = entering_current_material ? mat.refractive_index : 1.0f;
+					next_ior_for_recursion = ior_target;
+					next_mat_ptr_for_recursion = entering_current_material ? &mat : nullptr;
+
+					const Dictionary refraction_result = RayMathUtils::calculate_refraction_direction_cpp(
+						ray_direction_normalized, N_corr, current_medium_ior, ior_target);
+					Vector3 transmit_dir;
+					bool can_transmit = false;
+					if (refraction_result.get("tir", false)) {
+						transmit_dir = ray_direction_normalized.bounce(N_geom);
+						next_ior_for_recursion = current_medium_ior;
+						next_mat_ptr_for_recursion = current_medium_mat_ptr;
+						can_transmit = true;
+					}
+					else {
+						const Variant dir_var = refraction_result.get("direction", Vector3());
+						if (dir_var.get_type() == Variant::VECTOR3) {
+							transmit_dir = static_cast<Vector3>(dir_var);
+							can_transmit = (transmit_dir.length_squared() > cpp_tiny_epsilon * cpp_tiny_epsilon);
+						}
+					}
+					if (can_transmit) {
+						color_from_transmission = trace_ray_internal(
+							hit_point - N_corr * cpp_ray_epsilon_refraction,
+							transmit_dir.normalized(), depth + 1, next_ior_for_recursion, next_mat_ptr_for_recursion
+						) * (Color(1, 1, 1) * transparency);
+					}
+				}
+				indirect_light_contribution = color_from_reflection * R_fresnel + color_from_transmission * T_fresnel;
+			}
+			else {
+				SurfaceInteractionResult surf_interact_res;
+				const real_t fresnel_reflectance = RayMathUtils::calculate_fresnel_dielectric_cpp(
+					ray_direction_normalized, N_geom, mat.refractive_index, current_medium_ior);
+				bool take_reflection_path;
+				if (settings_deterministic_rendering) {
+					take_reflection_path = ((depth % 1000) / 1000.0f) < deterministic_reflection_probability;
+				}
+				else {
+					reflection_probability = Math::max(fresnel_reflectance, minimum_reflection_probability);
+					take_reflection_path = (internal_rng->randf() < reflection_probability);
+				}
+				if (take_reflection_path) {
+					surf_interact_res.next_ray_direction = ray_direction_normalized.bounce(N_geom);
+					surf_interact_res.next_ray_origin = hit_point + N_geom * cpp_ray_epsilon_reflection;
+					if (fresnel_reflectance > cpp_tiny_epsilon) {
+						surf_interact_res.throughput_color = (Color(1, 1, 1) * fresnel_reflectance) / reflection_probability;
+						surf_interact_res.spawn_next_ray = true;
+					}
+					next_ior_for_recursion = current_medium_ior;
+					next_mat_ptr_for_recursion = current_medium_mat_ptr;
+				}
+				else {
+					const float fresnel_transmit = 1.0f - fresnel_reflectance;
+					const real_t P_refract = 1.0f - reflection_probability;
+					if (P_refract > cpp_tiny_epsilon) {
+						const Vector3 N_corr = entering_current_material ? N_geom : -N_geom;
+						const real_t ior_target = entering_current_material ? mat.refractive_index : 1.0f;
+						const Dictionary refraction_result = RayMathUtils::calculate_refraction_direction_cpp(
+							ray_direction_normalized, N_corr, current_medium_ior, ior_target);
+						if (refraction_result.get("tir", false)) {
+							surf_interact_res.next_ray_direction = ray_direction_normalized.bounce(N_geom);
+							surf_interact_res.next_ray_origin = hit_point + N_geom * cpp_ray_epsilon_reflection;
+							surf_interact_res.throughput_color = (Color(1, 1, 1) * transparency) / P_refract;
+							surf_interact_res.spawn_next_ray = true;
+							next_ior_for_recursion = current_medium_ior;
+							next_mat_ptr_for_recursion = current_medium_mat_ptr;
+						}
+						else {
+							const Variant dir_var = refraction_result.get("direction", Vector3());
+							if (dir_var.get_type() == Variant::VECTOR3) {
+								surf_interact_res.next_ray_direction = static_cast<Vector3>(dir_var);
+								if (surf_interact_res.next_ray_direction.length_squared() > cpp_tiny_epsilon * cpp_tiny_epsilon) {
+									surf_interact_res.next_ray_origin = hit_point - N_corr * cpp_ray_epsilon_refraction;
+									surf_interact_res.throughput_color = (Color(1, 1, 1) * transparency) / P_refract;
+									surf_interact_res.spawn_next_ray = true;
+									next_ior_for_recursion = entering_current_material ? mat.refractive_index : 1.0f;
+									next_mat_ptr_for_recursion = entering_current_material ? &mat : nullptr;
+								}
+							}
+						}
+					}
+				}
+				if (surf_interact_res.spawn_next_ray && surf_interact_res.next_ray_direction.length_squared() > cpp_tiny_epsilon) {
+					indirect_light_contribution = trace_ray_internal(
+						surf_interact_res.next_ray_origin, surf_interact_res.next_ray_direction.normalized(), depth + 1,
+						next_ior_for_recursion, next_mat_ptr_for_recursion
+					) * surf_interact_res.throughput_color.clamp();
+				}
+			}
+		}
+		else {
+			SurfaceInteractionResult surf_interact_res_opaque;
+			if (metalness_val > 0.98f && roughness_val < 0.1f) {
+				surf_interact_res_opaque.next_ray_direction = ray_direction_normalized.bounce(N_geom);
+				surf_interact_res_opaque.next_ray_origin = hit_point + N_geom * cpp_ray_epsilon_reflection;
+				surf_interact_res_opaque.throughput_color = base_albedo;
+				surf_interact_res_opaque.spawn_next_ray = true;
+			}
+			else {
+				const Vector3 F0_diel_v(0.04f, 0.04f, 0.04f);
+				const Vector3 F0_met_v(base_albedo.r, base_albedo.g, base_albedo.b);
+				const Vector3 F0_final_v = F0_diel_v.lerp(F0_met_v, metalness_val);
+				const Color F0_final_c(F0_final_v.x, F0_final_v.y, F0_final_v.z);
+				real_t specular_probability = F0_final_c.get_luminance();
+				if (roughness_val > 0.1f) {
+					specular_probability *= (1.0f - Math::smoothstep(0.1f, 0.5f, roughness_val));
+				}
+				specular_probability = Math::clamp(specular_probability, 0.05f, 0.95f);
+				const float random_value = internal_rng->randf();
+
+				const bool take_specular_branch = settings_deterministic_rendering
+					? (specular_probability > 0.5f)
+					: (random_value < specular_probability);
+				if (take_specular_branch && roughness_val < 0.2f) {
+					surf_interact_res_opaque.next_ray_direction = ray_direction_normalized.bounce(N_geom);
+					surf_interact_res_opaque.next_ray_origin = hit_point + N_geom * cpp_ray_epsilon_reflection;
+					surf_interact_res_opaque.throughput_color = (!settings_deterministic_rendering && specular_probability > cpp_tiny_epsilon)
+						? F0_final_c / specular_probability
+						: F0_final_c;
+					surf_interact_res_opaque.spawn_next_ray = true;
+				}
+				else {
+					const real_t diffuse_probability = 1.0f - specular_probability;
+					const Color diffuse_color_contribution = base_albedo * (1.0f - metalness_val);
+					if (!settings_path_tracing_enabled || diffuse_probability < cpp_tiny_epsilon) {
+						surf_interact_res_opaque.spawn_next_ray = false;
+					}
+					else {
+						surf_interact_res_opaque.next_ray_direction = get_random_cosine_direction_internal(N_shading);
+						surf_interact_res_opaque.next_ray_origin = hit_point + N_geom * cpp_ray_epsilon;
+						surf_interact_res_opaque.throughput_color = !settings_deterministic_rendering
+							? diffuse_color_contribution / diffuse_probability
+							: diffuse_color_contribution;
+						surf_interact_res_opaque.spawn_next_ray = true;
+					}
+				}
+			}
+			if (surf_interact_res_opaque.spawn_next_ray && surf_interact_res_opaque.next_ray_direction.length_squared() > cpp_tiny_epsilon) {
+				indirect_light_contribution = trace_ray_internal(
+					surf_interact_res_opaque.next_ray_origin,
+					surf_interact_res_opaque.next_ray_direction.normalized(),
+					depth + 1,
+					1.0f, nullptr
+				) * surf_interact_res_opaque.throughput_color.clamp();
+			}
+		}
+
+		Color final_color_at_hit = emission_color + direct_light + (indirect_light_contribution * absorption_tint_for_current_segment);
+
+		if (settings_deterministic_rendering && depth == 0) {
+			Color ambient_contrib = settings_ambient_light_color;
+			const bool env_map_valid = scene_env_map_image.is_valid();
+			const bool env_map_empty = env_map_valid ? scene_env_map_image->is_empty() : true;
+			if (env_map_valid && !use_simple_ambient_for_deterministic_rendering && !env_map_empty) {
+				ambient_contrib = sample_environment_map_internal(N_geom) * settings_ambient_light_color.get_luminance();
+			}
+			final_color_at_hit += base_albedo * ambient_contrib;
+			final_color_at_hit = final_color_at_hit.clamp(Color(0, 0, 0), Color(1, 1, 1));
+		}
+		else {
+			final_color_at_hit = final_color_at_hit.clamp(Color(0, 0, 0), Color(100, 100, 100));
+		}
+
+		return final_color_at_hit;
+	}
+
+
+
+	
+	Color RayTracerInstanceCPP::calculate_direct_light_internal(
+		const SceneIntersectionResult& hit_result,
+		const Vector3& V_direction_to_ray_origin,
+		const Color& base_albedo,
+		const real_t roughness, const real_t metalness,
+		const Vector3& N_shading
+	) {
+		Color total_direct_light = Color(0, 0, 0);
+		const Vector3& hit_point = hit_result.point;
+		const Vector3& N_geom_for_offset = hit_result.geometric_normal;
+
+		for (int i = 0; i < scene_lights_data.size(); ++i) {
+			const Dictionary& light_dict = scene_lights_data[i];
+			if (light_dict.is_empty()) continue;
+
+			const Vector3 light_base_pos = light_dict.get("position", Vector3(0, 10, 0));
+			const Color light_color = light_dict.get("color", Color(1, 1, 1));
+			const real_t light_intensity = light_dict.get("intensity", 1.0f);
+			const real_t light_size = light_dict.get("size", 0.0f);
+			const int light_samples = light_dict.get("samples", 1);
+			const real_t att_const = light_dict.get("attenuation_constant", 1.0f);
+			const real_t att_linear = light_dict.get("attenuation_linear", 0.0f);
+			const real_t att_quadratic = light_dict.get("attenuation_quadratic", 0.0f);
+
+			Color accumulated_light_for_this_source = Color(0, 0, 0);
+			int visible_samples = 0;
+
+			const int grid_size = (light_samples > 1) ? static_cast<int>(Math::ceil(Math::sqrt(static_cast<float>(light_samples)))) : 1;
+
+			for (int s_idx = 0; s_idx < light_samples; ++s_idx) {
+				Vector3 light_sample_pos = light_base_pos;
+				if (light_size > cpp_tiny_epsilon && light_samples > 1) {
+					const int u = s_idx % grid_size;
+					const int v = s_idx / grid_size;
+					const real_t jitter_x = this->internal_rng->randf() - 0.5f;
+					const real_t jitter_z = this->internal_rng->randf() - 0.5f;
+					const real_t frac_u = (u + 0.5f + jitter_x * 0.5f) / static_cast<float>(grid_size);
+					const real_t frac_v = (v + 0.5f + jitter_z * 0.5f) / static_cast<float>(grid_size);
+					light_sample_pos.x += (frac_u - 0.5f) * light_size;
+					light_sample_pos.z += (frac_v - 0.5f) * light_size;
+				}
+
+				Vector3 L = (light_sample_pos - hit_point);
+				const real_t distance_to_light = L.length();
+				if (distance_to_light < cpp_tiny_epsilon) continue;
+				L = L / distance_to_light;
+
+				const Vector3 shadow_ray_origin = hit_point + N_geom_for_offset * cpp_ray_epsilon;
+				bool in_shadow = false;
+
+				if (scene_bvh_root.is_valid()) {
+					if (BVHTraverser::intersect_any_bvh(
+						this->scene_bvh_root,
+						shadow_ray_origin, L,
+						distance_to_light,
+						this->processed_materials_data
+					)) {
+						in_shadow = true;
+					}
+				}
+				if (!in_shadow) {
+					for (int k_idx = 0; k_idx < scene_spheres_data.size(); ++k_idx) {
+						const Dictionary& s_dict = scene_spheres_data[k_idx];
+						const Vector3 sc = s_dict.get("center", Vector3());
+						const real_t sr = s_dict.get("radius", 0.0f);
+						if (sr <= 0.0f) continue;
+
+						const Dictionary sph_shadow_hit = RayMathUtils::intersect_sphere(shadow_ray_origin, L, sc, sr);
+						if (sph_shadow_hit.get("hit", false) &&
+							(static_cast<real_t>(sph_shadow_hit.get("lambda", Math_INF)) < distance_to_light) &&
+							(static_cast<real_t>(sph_shadow_hit.get("lambda", Math_INF)) > cpp_ray_epsilon)) {
+
+							const int sphere_mat_idx = s_dict.get("material_index", -1);
+							const Ref<Resource> sphere_mat_res = get_material_from_index(sphere_mat_idx);
+							if (sphere_mat_res.is_valid()) {
+								const Variant sphere_trans_var = sphere_mat_res->get("transparency");
+								real_t sphere_transparency = 0.0f;
+								if (sphere_trans_var.get_type() == Variant::FLOAT || sphere_trans_var.get_type() == Variant::INT) {
+									sphere_transparency = sphere_trans_var;
+								}
+								if (sphere_transparency < 0.99f) {
+									in_shadow = true;
+									break;
+								}
+							}
+							else {
+								in_shadow = true;
+								break;
+							}
+						}
+					}
+				}
+
+				if (!in_shadow) {
+					visible_samples++;
+					real_t attenuation = 1.0f / (att_const + att_linear * distance_to_light + att_quadratic * distance_to_light * distance_to_light);
+					attenuation = Math::max(0.0f, attenuation);
+
+					const real_t NdotL = Math::max(N_shading.dot(L), 0.0f);
+					const real_t area = (light_size > cpp_tiny_epsilon) ? (light_size * light_size) : 1.0f;
+					Color light_radiance = light_color * light_intensity * attenuation;
+					if (light_size > cpp_tiny_epsilon) {
+						light_radiance /= area;
+					}
+
+					const Color pbr_color = RayMathUtils::calculate_pbr_lighting(
+						N_shading, V_direction_to_ray_origin, L,
+						base_albedo, roughness, metalness, light_radiance
+					);
+
+					accumulated_light_for_this_source += pbr_color * NdotL;
+				}
+			}
+
+			if (visible_samples > 0) {
+				total_direct_light += accumulated_light_for_this_source / static_cast<real_t>(light_samples);
+			}
+		}
+
+		return total_direct_light.clamp();
+	}
+	

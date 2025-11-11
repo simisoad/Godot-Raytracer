@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="RaytracingMaterial" load_steps=6 format=3 uid="uid://e3t1uhr6e67d"]
+
+[ext_resource type="Image" uid="uid://dk0n615po0abp" path="res://Models/AK47/textures/Receiver/AK47_Receiver_Colors.png" id="1_d15ob"]
+[ext_resource type="Image" uid="uid://bvhcvi7jkfqq2" path="res://Models/AK47/textures/Receiver/AK47_Receiver_metalness.png" id="2_4lcxb"]
+[ext_resource type="Image" uid="uid://2ut77njbrnko" path="res://Models/AK47/textures/Receiver/AK-47_Receivers_Normal2.png" id="3_fc61l"]
+[ext_resource type="Image" uid="uid://cytpuaj2n7ftt" path="res://Models/AK47/textures/Receiver/AK47_Receiver_Roughness.png" id="4_8802r"]
+[ext_resource type="Script" uid="uid://bc81mcrv666wr" path="res://Material/mymaterial.gd" id="5_rrsto"]
+
+[resource]
+script = ExtResource("5_rrsto")
+color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("1_d15ob")
+normal_texture = ExtResource("3_fc61l")
+roughness = 0.5
+roughness_texture = ExtResource("4_8802r")
+metalness = 0.0
+metalness_texture = ExtResource("2_4lcxb")
+emission_strength = 0.0
+transparency = 0.0
+refractive_index = 1.5
+absorption_color = Color(1, 1, 1, 1)
+absorption_density = 0.0
+metadata/_custom_type_script = "uid://bc81mcrv666wr"

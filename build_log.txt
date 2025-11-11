@@ -1,0 +1,26 @@
+﻿scons: Reading SConscript files ...
+Detected platform: win32
+Configuring for Windows (MSVC)
+Using API file: C:\Users\SIMI\OneDrive - Hochschule Luzern\2025\RAYTRACING\Projekt\raytraycer0.0.9-Laptop\extension_api.json
+Auto-detected 16 CPU cores available for build parallelism. Using 15 cores by default. You can override it with the -j argument.
+Building for architecture x86_64 on platform windows
+scons: done reading SConscript files.
+scons: Building targets ...
+scons: `gdextension\godot-cpp\bin\libgodot-cpp.windows.template_debug.x86_64.lib' is up to date.
+Linking Shared Library bin\libraytracer_utils.dll ...
+scons : libgodot-cpp.windows.template_debug.x86_64.lib(packed_arrays.windows.template_debug.x86_64.obj) : error 
+LNK2038: mismatch detected for '_ITERATOR_DEBUG_LEVEL': value '0' doesn't match value '2' in 
+ray_math_utils.windows.template_debug.x86_64.obj
+In Zeile:1 Zeichen:1
++ scons *>&1 | Out-File -Encoding UTF8 build_log.txt
++ ~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (libgodot-cpp.wi...ebug.x86_64.obj:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+libgodot-cpp.windows.template_debug.x86_64.lib(packed_arrays.windows.template_debug.x86_64.obj) : error LNK2038: 
+mismatch detected for 'RuntimeLibrary': value 'MT_StaticRelease' doesn't match value 'MDd_DynamicDebug' in 
+ray_math_utils.windows.template_debug.x86_64.obj
+LINK : warning LNK4098: defaultlib 'LIBCMT' conflicts with use of other libs; use /NODEFAULTLIB:library
+LINK : error LNK1218: warning treated as error; no output file generated
+scons: *** [bin\libraytracer_utils.dll] Error 4098
+scons: building terminated because of errors.

@@ -1,0 +1,343 @@
+[gd_scene load_steps=46 format=4 uid="uid://c8hqay4lcru8b"]
+
+[ext_resource type="Script" uid="uid://b8r0m6kn4unto" path="res://Rastering/rastern_3d.gd" id="1_nndmv"]
+[ext_resource type="Texture2D" uid="uid://dobqk6jjwah2v" path="res://EnvMap/autumn_field_puresky_4k.exr" id="2_6jp1t"]
+[ext_resource type="Script" uid="uid://b5b2cp2mikw00" path="res://mesh/CustomMesh.gd" id="3_5781f"]
+[ext_resource type="ArrayMesh" uid="uid://c53vqfltdrl6p" path="res://Models/TestModels/QuadSphere.res" id="5_2sl23"]
+[ext_resource type="ArrayMesh" uid="uid://bqjqtv6d4y4u7" path="res://Models/MetalHug/MetalHug01.res" id="6_jtf08"]
+[ext_resource type="Image" uid="uid://hif5e18ebxln" path="res://Models/MetalHug/tex/an_old_metal_cup_0.png" id="7_efitl"]
+[ext_resource type="ArrayMesh" uid="uid://dqribq33s3h6w" path="res://Models/Glas/Glas.res" id="7_l4i7c"]
+[ext_resource type="Image" uid="uid://mkm4qjn1h1vw" path="res://Models/MetalHug/tex/an_old_metal_cup_2.png" id="8_pbfl3"]
+[ext_resource type="ArrayMesh" uid="uid://buwbwavb8peiu" path="res://Models/Table/Table.res" id="9_04x8d"]
+[ext_resource type="Image" uid="uid://ju74nlai4mf7" path="res://Models/MetalHug/tex/Object_4_Bake1_PBR_Roughness.png" id="9_6lvsd"]
+[ext_resource type="Script" uid="uid://bc81mcrv666wr" path="res://Material/mymaterial.gd" id="9_fc5ms"]
+[ext_resource type="ArrayMesh" uid="uid://mrys06blf1uv" path="res://Models/MetalHug/MetalHug02.res" id="11_1b7ki"]
+[ext_resource type="Resource" uid="uid://eyj4tn4t28se" path="res://Material/Materials/Glas_Material.tres" id="11_6lvsd"]
+[ext_resource type="Image" uid="uid://c7binc4tnh8eq" path="res://Models/MetalHug/tex/an_old_metal_cup_3.png" id="12_1b7ki"]
+[ext_resource type="Resource" uid="uid://b85hj5wxt1jvf" path="res://Material/Materials/table_wood_Material.tres" id="12_n2d6t"]
+[ext_resource type="Image" uid="uid://qcyjtbd4dmvs" path="res://Models/MetalHug/tex/Object_6_Bake1_PBR_Metalness.png" id="13_5ktf0"]
+[ext_resource type="Image" uid="uid://01avtvdl5kg3" path="res://Models/MetalHug/tex/an_old_metal_cup_5.png" id="14_bqk3d"]
+[ext_resource type="Script" uid="uid://oppuvf673ska" path="res://sphere/sphere.gd" id="14_n2d6t"]
+[ext_resource type="Image" uid="uid://ynxhktnvfc2r" path="res://Models/MetalHug/tex/Object_6_Bake1_PBR_Roughness.png" id="15_2sl23"]
+[ext_resource type="Resource" uid="uid://cnghex1gl7aew" path="res://Material/Materials/AK-47_WoodAndBarrel.tres" id="15_dgn1d"]
+[ext_resource type="Resource" uid="uid://hryi2qpbd4gt" path="res://Material/Materials/Gold_Material.tres" id="15_tb7kj"]
+[ext_resource type="ArrayMesh" uid="uid://e3st5ygv707g" path="res://Models/FinalesBild/Text.res" id="16_bqk3d"]
+[ext_resource type="Script" uid="uid://du11hxqpawscn" path="res://Debug/DebugVectorVisualizer.gd" id="16_t3wmp"]
+[ext_resource type="Resource" uid="uid://sn63aq7rqq2v" path="res://Material/Materials/AK-47_MagAndBolt.tres" id="17_0a778"]
+[ext_resource type="ArrayMesh" uid="uid://wvo4ewg3efn2" path="res://Models/FinalesBild/Scene.res" id="17_2sl23"]
+[ext_resource type="Resource" uid="uid://e3t1uhr6e67d" path="res://Material/Materials/AK-47_Receiver.tres" id="20_1b7ki"]
+[ext_resource type="ArrayMesh" uid="uid://btr37evo8bnvg" path="res://Models/AK47/AK-47-Full.res" id="37_kj2rk"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_1ku2b"]
+transparency = 1
+albedo_color = Color(1, 1, 1, 0.329412)
+
+[sub_resource type="Resource" id="Resource_5ktf0"]
+script = ExtResource("9_fc5ms")
+color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("7_efitl")
+normal_texture = ExtResource("8_pbfl3")
+roughness = 0.5
+roughness_texture = ExtResource("9_6lvsd")
+metalness = 0.0
+emission_strength = 0.0
+transparency = 0.0
+refractive_index = 1.5
+absorption_color = Color(1, 1, 1, 1)
+absorption_density = 0.0
+metadata/_custom_type_script = "uid://bc81mcrv666wr"
+
+[sub_resource type="Resource" id="Resource_bqk3d"]
+script = ExtResource("9_fc5ms")
+color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("12_1b7ki")
+normal_texture = ExtResource("14_bqk3d")
+roughness = 0.5
+roughness_texture = ExtResource("15_2sl23")
+metalness = 0.0
+metalness_texture = ExtResource("13_5ktf0")
+emission_strength = 0.0
+transparency = 0.0
+refractive_index = 1.5
+absorption_color = Color(1, 1, 1, 1)
+absorption_density = 0.0
+metadata/_custom_type_script = "uid://bc81mcrv666wr"
+
+[sub_resource type="Resource" id="Resource_dgn1d"]
+script = ExtResource("9_fc5ms")
+color = Color(0.521141, 0.521141, 0.521141, 1)
+roughness = 0.5
+metalness = 0.3
+emission_strength = 0.0
+transparency = 0.0
+refractive_index = 1.5
+absorption_color = Color(1, 1, 1, 1)
+absorption_density = 0.0
+metadata/_custom_type_script = "uid://bc81mcrv666wr"
+
+[sub_resource type="Resource" id="Resource_fc5ms"]
+script = ExtResource("9_fc5ms")
+color = Color(0.372549, 0.572549, 0.439216, 1)
+roughness = 0.0
+metalness = 1.0
+emission_strength = 0.0
+transparency = 0.0
+refractive_index = 1.5
+absorption_color = Color(1, 1, 1, 1)
+absorption_density = 0.0
+metadata/_custom_type_script = "uid://bc81mcrv666wr"
+
+[sub_resource type="Resource" id="Resource_aa6qd"]
+script = ExtResource("9_fc5ms")
+color = Color(0.261386, 0.314593, 0.185331, 1)
+roughness = 0.0
+metalness = 0.0
+emission_strength = 0.0
+transparency = 0.0
+refractive_index = 1.5
+absorption_color = Color(1, 1, 1, 1)
+absorption_density = 0.0
+metadata/_custom_type_script = "uid://bc81mcrv666wr"
+
+[sub_resource type="Resource" id="Resource_yuitn"]
+script = ExtResource("9_fc5ms")
+color = Color(0.448802, 0.348105, 0.583569, 1)
+roughness = 1.0
+metalness = 0.3
+emission_strength = 0.0
+transparency = 0.0
+refractive_index = 1.5
+absorption_color = Color(1, 1, 1, 1)
+absorption_density = 0.0
+metadata/_custom_type_script = "uid://bc81mcrv666wr"
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_n2d6t"]
+albedo_color = Color(0.122252, 0.122252, 0.122252, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_oveci"]
+albedo_color = Color(0, 0, 1, 1)
+
+[sub_resource type="SphereMesh" id="SphereMesh_apcxm"]
+material = SubResource("StandardMaterial3D_oveci")
+radius = 1.2
+height = 2.4
+
+[sub_resource type="PanoramaSkyMaterial" id="PanoramaSkyMaterial_m58ub"]
+panorama = ExtResource("2_6jp1t")
+
+[sub_resource type="Sky" id="Sky_1ku2b"]
+sky_material = SubResource("PanoramaSkyMaterial_m58ub")
+
+[sub_resource type="Environment" id="Environment_n2d6t"]
+background_mode = 2
+sky = SubResource("Sky_1ku2b")
+
+[sub_resource type="CameraAttributesPhysical" id="CameraAttributesPhysical_tb7kj"]
+
+[sub_resource type="Compositor" id="Compositor_t3wmp"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_6gjyn"]
+
+[sub_resource type="ArrayMesh" id="ArrayMesh_26now"]
+_surfaces = [{
+"aabb": AABB(-0.0515801, -0.0631664, -0.0515801, 0.10316, 0.126333, 0.10316),
+"format": 34896613377,
+"index_count": 84,
+"index_data": PackedByteArray("AAABAAIAAAADAAEAAwAAAAQABAAAAAIAAwAEAAUABAACAAYABQAEAAYAAwAFAAcAAwAHAAEABQAGAAcAAQAIAAIAAgAJAAYAAgAIAAkABgAKAAcABgAJAAoABwALAAEAAQALAAgABwAKAAsADAAKAAkADQAIAAsADgALAAoADQALAA4ADgAKAAwADwAIAA0ADgAPAA0ADwAJAAgADgAMAA8ADAAJAA8A"),
+"primitive": 3,
+"uv_scale": Vector4(0, 0, 0, 0),
+"vertex_count": 16,
+"vertex_data": PackedByteArray("AAAAAP//AAAAAP//AAAAAAAA/////wAAAAAAAAAAAAD//wAA//8AAP//AAAAAAAA////////AAD/////AAAAAN4r//8g1AAAINT//yDUAAAg1P//3isAAN4r///eKwAALdw/HdEjAADRIz8dLdwAANEjPx3RIwAALdw/HS3cAAA=")
+}]
+blend_shape_mode = 0
+
+[sub_resource type="ArrayMesh" id="ArrayMesh_t3wmp"]
+resource_name = "Glas02_Cube_003"
+_surfaces = [{
+"aabb": AABB(-0.0515801, -0.0631664, -0.0515801, 0.10316, 0.126333, 0.10316),
+"attribute_data": PackedByteArray("rD6o+lYFcbSsPnG0VgWo+q+CqPpYSXG0r4JxtFhJqPqsPsWpVgWNY6w+jWNWBcWpr4LFqVhJjWOvgo1jWEnFqaNy4VhNOYofo3KKH0054VhWBeFY0yyoGqEu4VgjB6gaW42o+ti0cLymtqj6KI9wvFuNxanYtIxrprbFqSiPjGtbjeBg2LSnIqa24GAoj6ciUsFWBZ3qoS5SwaEunepWBVLBUsEly9XwUsGo+iXLJctSwU99JcvSrFLBprYlyyOHUsFNOSXL0GhSwaNyJcsgQ9LVUsGl39Xw0dWo+qXfJcs="),
+"format": 34896613399,
+"index_count": 84,
+"index_data": PackedByteArray("AAABAAIAAAADAAEABAAFAAYABAAHAAUACAAJAAoACAALAAkADAANAA4ADAAPAA0AEAARABIAEAATABEAFAAVABYAFAAXABUAGAAZABoAGAAbABkAHAAdAB4AHAAfAB0AIAAhACIAIAAjACEAJAAlACYAJAAnACUAKAApACoAKAArACkALAAtAC4ALAAvAC0AMAAxADIAMAAzADEANAA1ADYANAA3ADUA"),
+"material": SubResource("StandardMaterial3D_6gjyn"),
+"primitive": 3,
+"uv_scale": Vector4(0, 0, 0, 0),
+"vertex_count": 56,
+"vertex_data": PackedByteArray("AAAAAP///78AAP//AAD/vwAA//////+/AAAAAAAA/78AAAAAAAD///////8AAP//AAD//wAA/////wAAAAD/////AAAAAP+//////////7//////AAD/v///AAD///+///8AAP//AIAAAP////8AgP///////wCAAAAAAP//AIAAAAAAAABU1f//AAD//1TV//8AAAAAVNUAAAAA//9U1dEjPx0t3AHA3iv//94rAcDRIz8d0SMBwN4r//8g1AHA0SM/HdEjLoEg1P//3isugS3cPx3RIy6B3iv//94rLoEt3D8d0SMBwCDU//8g1AHALdw/HS3cAcAg1P//3isBwC3cPx0t3P//3iv//yDU///RIz8dLdz//yDU//8g1P//0SM/HdEj/78t3D8dLdz/v9EjPx0t3P+/Ldw/HdEj/78AAP//AAD/v94r//8g1P+/AAD//////7/eK///3iv/v/////8AAFTV3iv//94rVNUAAP//AABU1SDU///eK1TV//////////8g1P//3iv///////8AAP//INT//yDU//8AAP////9U1SDU//8g1FTV////////VNXeK///INRU1f9//v//f////3////9//v//f/7//3////9/////f/7//38AAP9/AAD/fwAA/38AAP9/////f////3////9///9VVVRVVVVUVVRVVFVVVVRVMX6bAzF+mwMxfpsDMX6bAwAA/38AAP9/AAD/fwAAAIBjfDH+Y3wx/mN8Mf5jfDH+K37//yt+/v/Tgf//K37+/////3////9/////f////3/+//9//v//f/7//3/+//9/qaqqqqmqqqqpqqqqqaqqqv9//7//f/+//3//v/9//79U1aoqVNWqKlTVqipU1aoq")
+}]
+blend_shape_mode = 0
+shadow_mesh = SubResource("ArrayMesh_26now")
+
+[node name="Rastern3D" type="Node2D"]
+script = ExtResource("1_nndmv")
+min_recursion_size = 512
+supersampling_samples_min = 2
+supersampling_samples_max = 4
+max_ray_depth = 12
+use_simple_ambient_for_deterministic_rendering = false
+fov = 30.0
+focal_distance = 0.62
+aperture_radius = 0.01
+
+[node name="3DOrigin" type="Node3D" parent="."]
+unique_name_in_owner = true
+
+[node name="OmniLight3D2" type="OmniLight3D" parent="3DOrigin"]
+unique_name_in_owner = true
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.14067, 8.92969, -9.92075)
+light_color = Color(1, 0.952941, 0.862745, 1)
+light_indirect_energy = 0.0
+light_volumetric_fog_energy = 0.0
+light_size = 1.0
+omni_range = 15.945
+
+[node name="OmniLight3D3" type="OmniLight3D" parent="3DOrigin"]
+unique_name_in_owner = true
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.14067, 8.92969, -15.327)
+light_color = Color(0.318714, 0.535101, 0.795653, 1)
+light_indirect_energy = 0.0
+light_volumetric_fog_energy = 0.0
+light_size = 1.0
+omni_range = 15.945
+
+[node name="Meshes" type="Node3D" parent="3DOrigin"]
+unique_name_in_owner = true
+
+[node name="Glas" type="MeshInstance3D" parent="3DOrigin/Meshes"]
+unique_name_in_owner = true
+transform = Transform3D(-0.110307, 0.993898, 0, -0.993898, -0.110307, 0, 0, 0, 1, 1.48128, 5.92981, 3.73758)
+material_override = SubResource("StandardMaterial3D_1ku2b")
+mesh = ExtResource("7_l4i7c")
+script = ExtResource("3_5781f")
+is_active = false
+single_material = ExtResource("11_6lvsd")
+metadata/_custom_type_script = "uid://b5b2cp2mikw00"
+
+[node name="kugel" type="MeshInstance3D" parent="3DOrigin/Meshes"]
+unique_name_in_owner = true
+transform = Transform3D(-1.10307, 9.93898, 0, -9.93898, -1.10307, 0, 0, 0, 10, -5.96577, 7.89392, -11.016)
+material_override = SubResource("StandardMaterial3D_1ku2b")
+mesh = ExtResource("5_2sl23")
+script = ExtResource("3_5781f")
+is_active = false
+single_material = ExtResource("11_6lvsd")
+metadata/_custom_type_script = "uid://b5b2cp2mikw00"
+
+[node name="Glas2" type="MeshInstance3D" parent="3DOrigin/Meshes"]
+unique_name_in_owner = true
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.58893, 5.8791, 3.64656)
+material_override = SubResource("StandardMaterial3D_1ku2b")
+mesh = ExtResource("7_l4i7c")
+script = ExtResource("3_5781f")
+is_active = false
+single_material = ExtResource("11_6lvsd")
+metadata/_custom_type_script = "uid://b5b2cp2mikw00"
+
+[node name="Glas3" type="MeshInstance3D" parent="3DOrigin/Meshes"]
+unique_name_in_owner = true
+transform = Transform3D(0.56, 0, 0, 0, 0.559527, -0.0230109, 0, 0.0230109, 0.559527, 1.32238, 5.88292, 3.77633)
+mesh = ExtResource("6_jtf08")
+script = ExtResource("3_5781f")
+is_active = false
+single_material = SubResource("Resource_5ktf0")
+metadata/_custom_type_script = "uid://b5b2cp2mikw00"
+
+[node name="Glas4" type="MeshInstance3D" parent="3DOrigin/Meshes"]
+unique_name_in_owner = true
+transform = Transform3D(0.559615, -0.0207471, 0.000853239, 0.0207647, 0.559142, -0.0229951, 0, 0.0230109, 0.559527, 1.69573, 5.88572, 3.69656)
+mesh = ExtResource("11_1b7ki")
+script = ExtResource("3_5781f")
+is_active = false
+single_material = SubResource("Resource_bqk3d")
+metadata/_custom_type_script = "uid://b5b2cp2mikw00"
+
+[node name="SemesterSceneText" type="MeshInstance3D" parent="3DOrigin/Meshes"]
+unique_name_in_owner = true
+transform = Transform3D(0.378309, -0.412895, -1.77636e-15, -1.80482e-08, -1.65364e-08, -0.56, 0.412895, 0.378309, -2.44784e-08, 5.34295, 6.66327, -11.214)
+mesh = ExtResource("16_bqk3d")
+script = ExtResource("3_5781f")
+single_material = SubResource("Resource_dgn1d")
+metadata/_custom_type_script = "uid://b5b2cp2mikw00"
+
+[node name="SemesterSceneFloorWall" type="MeshInstance3D" parent="3DOrigin/Meshes"]
+unique_name_in_owner = true
+transform = Transform3D(0.56, 0, 0, 0, 0.56, 0, 0, 0, 0.56, 1.67878, 4.79449, -7.41896)
+mesh = ExtResource("17_2sl23")
+script = ExtResource("3_5781f")
+single_material = SubResource("Resource_bqk3d")
+surface_ray_materials = Array[ExtResource("9_fc5ms")]([SubResource("Resource_fc5ms"), SubResource("Resource_aa6qd"), SubResource("Resource_yuitn")])
+metadata/_custom_type_script = "uid://b5b2cp2mikw00"
+
+[node name="AK47_Full" type="MeshInstance3D" parent="3DOrigin/Meshes"]
+unique_name_in_owner = true
+transform = Transform3D(0.987411, 0, 0.158176, 0, 1, 0, -0.158176, 0, 0.987411, 1.4732, 5.88156, 3.81526)
+material_override = SubResource("StandardMaterial3D_n2d6t")
+mesh = ExtResource("37_kj2rk")
+script = ExtResource("3_5781f")
+is_active = false
+surface_ray_materials = Array[ExtResource("9_fc5ms")]([ExtResource("17_0a778"), ExtResource("20_1b7ki"), ExtResource("15_dgn1d")])
+metadata/_custom_type_script = "uid://b5b2cp2mikw00"
+
+[node name="Table" type="MeshInstance3D" parent="3DOrigin/Meshes"]
+transform = Transform3D(0.6, 0, 0, 0, 0.6, 0, 0, 0, 0.6, 1.45269, 5.87127, 3.80623)
+mesh = ExtResource("9_04x8d")
+script = ExtResource("3_5781f")
+is_active = false
+single_material = ExtResource("12_n2d6t")
+metadata/_custom_type_script = "uid://b5b2cp2mikw00"
+
+[node name="Spheres" type="Node3D" parent="3DOrigin"]
+unique_name_in_owner = true
+
+[node name="Spheere01" type="MeshInstance3D" parent="3DOrigin/Spheres"]
+unique_name_in_owner = true
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0798573, 0.315609)
+visible = false
+mesh = SubResource("SphereMesh_apcxm")
+skeleton = NodePath("../..")
+script = ExtResource("14_n2d6t")
+is_active = false
+material = ExtResource("15_tb7kj")
+metadata/_custom_type_script = "uid://oppuvf673ska"
+
+[node name="Spheere02" type="MeshInstance3D" parent="3DOrigin/Spheres"]
+unique_name_in_owner = true
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.17632, 6.65733, -11.1097)
+mesh = SubResource("SphereMesh_apcxm")
+skeleton = NodePath("../..")
+script = ExtResource("14_n2d6t")
+material = ExtResource("11_6lvsd")
+metadata/_custom_type_script = "uid://oppuvf673ska"
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+unique_name_in_owner = true
+
+[node name="Node2D" type="Node2D" parent="."]
+
+[node name="RasteringCamera" type="Camera3D" parent="."]
+current = true
+fov = 30.0
+far = 400000.0
+
+[node name="Camera3D" type="Camera3D" parent="."]
+unique_name_in_owner = true
+transform = Transform3D(0.695963, 0.42494, -0.578845, 1.49012e-08, 0.806104, 0.591774, 0.718078, -0.411853, 0.561018, 0.731963, 11.4449, -7.01006)
+fov = 35.0
+near = 0.031
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_n2d6t")
+camera_attributes = SubResource("CameraAttributesPhysical_tb7kj")
+compositor = SubResource("Compositor_t3wmp")
+
+[node name="Marker2D" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.094, -0.211, 2.65049)
+
+[node name="Node3D" type="Node3D" parent="."]
+script = ExtResource("16_t3wmp")
+mesh_node_path = NodePath("MeshInstance3D")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Node3D"]
+transform = Transform3D(10, 0, 0, 0, 10, 0, 0, 0, 10, 0.848944, 0, 2.69791)
+mesh = SubResource("ArrayMesh_t3wmp")
+skeleton = NodePath("../..")

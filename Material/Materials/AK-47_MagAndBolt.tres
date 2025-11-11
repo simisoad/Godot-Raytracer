@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RaytracingMaterial" load_steps=5 format=3 uid="uid://sn63aq7rqq2v"]
+
+[ext_resource type="Image" uid="uid://dhlnl6f4biouc" path="res://Models/AK47/textures/Mag/AK-47_Mag_Albedo.png" id="1_vajcx"]
+[ext_resource type="Image" uid="uid://dkykrem5kiiif" path="res://Models/AK47/textures/Mag/AK-47_Mag_Normal.png" id="3_b284l"]
+[ext_resource type="Image" uid="uid://ck7tdfsjicpu4" path="res://Models/AK47/textures/Mag/AK-47_Mag_Roughness.png" id="4_ug0um"]
+[ext_resource type="Script" uid="uid://bc81mcrv666wr" path="res://Material/mymaterial.gd" id="5_xjjnj"]
+
+[resource]
+script = ExtResource("5_xjjnj")
+color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("1_vajcx")
+normal_texture = ExtResource("3_b284l")
+roughness = 0.5
+roughness_texture = ExtResource("4_ug0um")
+metalness = 0.76
+emission_strength = 0.0
+transparency = 0.0
+refractive_index = 1.5
+absorption_color = Color(1, 1, 1, 1)
+absorption_density = 0.0
+metadata/_custom_type_script = "uid://bc81mcrv666wr"

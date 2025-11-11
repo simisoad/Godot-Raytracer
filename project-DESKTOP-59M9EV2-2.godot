@@ -1,0 +1,30 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
+config_version=5
+
+[application]
+
+config/name="RayTraycer0.0.10"
+run/main_scene="res://Rastering/rastern_3d.tscn"
+config/features=PackedStringArray("4.4", "Forward Plus")
+config/icon="res://icon.svg"
+
+[autoload]
+
+Global="*res://Global/Global.gd"
+
+[display]
+
+window/size/viewport_width=576
+window/size/viewport_height=324
+window/size/resizable=false
+
+[rendering]
+
+driver/threads/thread_model=2

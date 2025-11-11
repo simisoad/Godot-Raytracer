@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RaytracingMaterial" load_steps=5 format=3 uid="uid://b85hj5wxt1jvf"]
+
+[ext_resource type="Image" uid="uid://l7covu7nwt6p" path="res://Models/Table/Textures/wood_table_worn_diff_4k.jpg" id="1_eh0kc"]
+[ext_resource type="Image" uid="uid://gkajektwr2it" path="res://Models/Table/Textures/wood_table_worn_nor_gl_4k.png" id="2_gm5yx"]
+[ext_resource type="Image" uid="uid://b0yie2dbv0wwj" path="res://Models/Table/Textures/wood_table_worn_rough_4k.png" id="3_aycum"]
+[ext_resource type="Script" uid="uid://bc81mcrv666wr" path="res://Material/mymaterial.gd" id="4_056eo"]
+
+[resource]
+script = ExtResource("4_056eo")
+color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("1_eh0kc")
+normal_texture = ExtResource("2_gm5yx")
+roughness = 0.5
+roughness_texture = ExtResource("3_aycum")
+metalness = 0.0
+emission_strength = 0.0
+transparency = 0.0
+refractive_index = 1.5
+absorption_color = Color(1, 1, 1, 1)
+absorption_density = 0.0
+metadata/_custom_type_script = "uid://bc81mcrv666wr"

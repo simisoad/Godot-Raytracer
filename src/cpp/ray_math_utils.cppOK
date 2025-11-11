@@ -1,0 +1,816 @@
+#include "ray_math_utils.h"
+
+#include <godot_cpp/core/class_db.hpp>
+#include <godot_cpp/variant/variant.hpp>
+#include <godot_cpp/variant/vector3.hpp>
+#include <godot_cpp/variant/dictionary.hpp>
+#include <godot_cpp/variant/color.hpp>
+#include <godot_cpp/core/math.hpp>          // Für godot::Math
+#include <cmath>                            // Für std::abs, std::min, std::max
+#include <limits>                           // Für infinity                      // Für std::abs, pow, sqrt
+#include "ray_tracer_instance_cpp.h"
+
+using namespace godot;
+
+// Konstante für numerische Stabilität
+const real_t TINY_FLOAT_CPP = 1e-5f; // Eigene Konstante für C++
+const real_t MY_PI = 3.14159265358979323846f;
+const real_t RAY_EPSILON = 1e-4f;
+
+// --- Konstruktor / Destruktor ---
+RayMathUtils::RayMathUtils() {}
+RayMathUtils::~RayMathUtils() {}
+
+// --- Methodenbindung ---
+void RayMathUtils::_bind_methods() {
+	// Binde die statische Methode, damit sie aus GDScript aufrufbar ist
+	// D_METHOD erstellt die Metadaten für den Editor (Name + Parameter)
+	ClassDB::bind_static_method(
+		"RayMathUtils", // Klassenname in GDScript
+		D_METHOD("calculate_barycentric", "p", "a", "b", "c"), // Methodenname + Parameternamen
+		&RayMathUtils::calculate_barycentric // Funktionszeiger auf die C++ Methode
+	);
+	// --- NEUE Methode binden ---
+	ClassDB::bind_static_method(
+		"RayMathUtils",
+		D_METHOD("calculate_pbr_lighting", "N", "V", "L", "base_albedo", "roughness", "metalness", "light_radiance"),
+		&RayMathUtils::calculate_pbr_lighting
+	);
+	ClassDB::bind_static_method(
+		"RayMathUtils",
+		D_METHOD("intersect_aabb", "ray_origin", "ray_direction_inv", "ray_tmin", "ray_tmax", "aabb_min", "aabb_max"),
+		&RayMathUtils::intersect_aabb
+	);
+	ClassDB::bind_static_method(
+		"RayMathUtils",
+		D_METHOD("intersect_plane", "ray_origin", "ray_direction", "v0", "v1", "v2", "n0", "n1", "n2", "face_normal"),
+		&RayMathUtils::intersect_plane
+	);
+	ClassDB::bind_static_method(
+		"RayMathUtils",
+		D_METHOD("intersect_sphere", "ray_origin", "ray_direction", "sphere_center", "sphere_radius"),
+		&RayMathUtils::intersect_sphere
+	);
+	ClassDB::bind_static_method(
+		"RayMathUtils",
+		D_METHOD("sample_texture_cpp", "image", "uv"),
+		&RayMathUtils::sample_texture_cpp
+	);
+
+	ClassDB::bind_static_method(
+		"RayMathUtils",
+		D_METHOD("calculate_refraction_direction_cpp", "incident_dir_norm", "N_corrected", "n1", "n2"),
+		&RayMathUtils::calculate_refraction_direction_cpp
+	);
+
+	ClassDB::bind_static_method(
+		"RayMathUtils",
+		D_METHOD("apply_absorption_cpp", "current_color", "distance_in_medium", "absorption_color", "absorption_density"),
+		&RayMathUtils::apply_absorption_cpp
+	);
+	ClassDB::bind_static_method(
+		"RayMathUtils",
+		D_METHOD("calculate_fresnel_dielectric_cpp", "incident_dir", "surface_normal", "ior_material", "ior_incident"),
+		&RayMathUtils::calculate_fresnel_dielectric_cpp,
+		DEFVAL(1.0) // Default-Wert für den optionalen 4. Parameter 'ior_incident'
+	);
+
+	ClassDB::bind_static_method(
+		"RayMathUtils",
+		D_METHOD("get_halton_sequence_value_cpp", "index", "base"),
+		&RayMathUtils::get_halton_sequence_value_cpp
+	);
+
+	ClassDB::bind_static_method(
+		"RayMathUtils",
+		D_METHOD("adaptive_sample_pixel_cpp", "px", "py", "min_samples", "max_samples", "variance_threshold", "fov_scale", "aspect_ratio", "image_size", "camera_pos","camera_basis", "gdscript_raytracer_instance", "rng_instance"),
+		&RayMathUtils::adaptive_sample_pixel_cpp
+	);
+
+}
+
+// --- Implementierung: Baryzentrische Koordinaten ---
+Dictionary RayMathUtils::calculate_barycentric(
+	const Vector3& p, const Vector3& a, const Vector3& b, const Vector3& c
+) {
+	// Vektoren vom ersten Vertex a aus bilden
+	Vector3 v0 = b - a; // Vektor a -> b
+	Vector3 v1 = c - a; // Vektor a -> c
+	Vector3 v2 = p - a; // Vektor a -> p (Testpunkt)
+
+	// Punktprodukte berechnen
+	real_t d00 = v0.dot(v0); // real_t ist float oder double (standard: float)
+	real_t d01 = v0.dot(v1);
+	real_t d11 = v1.dot(v1);
+	real_t d20 = v2.dot(v0);
+	real_t d21 = v2.dot(v1);
+
+	// Nenner für die Cramersche Regel (Determinante)
+	real_t denom = d00 * d11 - d01 * d01;
+
+	// Ergebnis-Dictionary vorbereiten
+	Dictionary result;
+
+	// Konstante für numerische Stabilität (float-Literal)
+	const real_t BARY_EPSILON = 1e-7f;
+
+	// Schutz gegen Division durch Null (degeneriertes Dreieck)
+	if (std::abs(denom) < BARY_EPSILON) {
+		// Fallback-Werte (Punkt wird als außerhalb betrachtet)
+		result["u"] = 0.0f;
+		result["v"] = 0.0f;
+		result["w"] = 1.0f;
+		result["inside"] = false; // Kann nicht "inside" sein
+		return result;
+	}
+
+	// Baryzentrische Koordinaten v und w berechnen
+	// (u ist relativ zu Vertex b, v relativ zu Vertex c in vielen Formeln,
+	// aber hier ist es einfacher, v und w zu berechnen und u abzuleiten)
+	real_t v_coord = (d11 * d20 - d01 * d21) / denom; // Koordinate für v0 (b-a)
+	real_t w_coord = (d00 * d21 - d01 * d20) / denom; // Koordinate für v1 (c-a)
+	// Die Koordinate für den Ursprungsvertex a ist dann:
+	real_t u_coord = 1.0f - v_coord - w_coord; // Koordinate für a (implizit)
+
+	// Prüfen, ob der Punkt innerhalb des Dreiecks liegt
+	// Erlaube kleinen negativen Puffer wegen Fließkomma-Ungenauigkeiten
+	const real_t TRI_EPSILON = -0.0001f;
+	bool inside = (u_coord >= TRI_EPSILON) && (v_coord >= TRI_EPSILON) && (w_coord >= TRI_EPSILON);
+
+	// Ergebnis füllen (Standardkonvention: u für A, v für B, w für C)
+	// Unsere Berechnung ergab: u_coord für A, v_coord für B, w_coord für C
+	result["u"] = u_coord;
+	result["v"] = v_coord;
+	result["w"] = w_coord;
+	result["inside"] = inside;
+
+	return result;
+}
+
+// --- NEUE Implementierung: PBR Lighting ---
+Color RayMathUtils::calculate_pbr_lighting(
+	const Vector3& N,
+	const Vector3& V,
+	const Vector3& L,
+	const Color& base_albedo,
+	const real_t roughness,
+	const real_t metalness,
+	const Color& light_radiance // Eintreffendes Licht ist schon Farbe*Intensität*Att
+) {
+
+	
+
+
+	bool is_potentially_problematic_metal_hit = false; //(metalness > 0.95 && base_albedo.b < 0.01);
+	
+
+	/* if (is_potentially_problematic_metal_hit) {
+		UtilityFunctions::print("%%%% PBR_METAL_DEBUG Entry: N=", N, " V=", V, " L=", L);
+		UtilityFunctions::print("%%%% PBR_METAL_DEBUG Entry: albedo=", base_albedo, " rough=", roughness, " metal=", metalness, " light_rad=", light_radiance);
+	}*/
+
+
+	// Dot-Produkte berechnen (stelle sicher, dass Vektoren normalisiert sind!)
+	// Clamp direkt hier für Sicherheit
+	real_t NdotL = Math::max(N.dot(L), 0.0f);
+	real_t NdotV = Math::max(N.dot(V), 0.0f);
+
+	// Prüfe, ob Licht oder Sicht von hinten kommen (sollte NdotL/V > 0 sein)
+	// Wenn nicht, gibt es keine Reflektion für dieses Licht.
+	if (NdotL <= 0.0f || NdotV <= 0.0f) { // NdotV auch prüfen! Wichtig für BRDF Nenner.
+		// if (is_potentially_problematic_metal_hit) UtilityFunctions::print("%%%% PBR_METAL_DEBUG: Early exit, NdotL or NdotV <= 0");
+		return Color(0, 0, 0); // Schwarz zurückgeben
+	}
+
+	Vector3 H = (L + V).normalized(); // Halfway Vektor
+	real_t NdotH = Math::max(N.dot(H), 0.0f);
+	real_t VdotH = Math::max(V.dot(H), 0.0f); // Für Fresnel
+	// if (is_potentially_problematic_metal_hit) UtilityFunctions::print("%%%% PBR_METAL_DEBUG: NdotH=", NdotH, " VdotH=", VdotH);
+
+	// PBR Parameter alpha
+	real_t alpha = roughness * roughness;
+	alpha = Math::max(alpha, TINY_FLOAT_CPP); // Schützen
+	real_t alpha_sq = alpha * alpha;
+
+	// --- Fresnel (F) - Schlick Approximation ---
+	// Basisreflexion F0 (farbig für Metalle, grau für Dielektrika)
+	Color F0_diel_c = Color(0.04f, 0.04f, 0.04f);
+	Color F0 = F0_diel_c.lerp(base_albedo, metalness); // Lineare Interpolation
+	// if (is_potentially_problematic_metal_hit) UtilityFunctions::print("%%%% PBR_METAL_DEBUG: F0=", F0);
+
+	// Schlick-Formel (verwende clamp für VdotH)
+	real_t VdotH_clamped = Math::clamp(VdotH, 0.0f, 1.0f);
+	Color F_color = F0 + (Color(1, 1, 1) - F0) * Math::pow(1.0f - VdotH_clamped, 5.0f);
+	F_color = F_color.clamp(); // Sicherstellen, dass im [0,1] Bereich
+	// if (is_potentially_problematic_metal_hit) UtilityFunctions::print("%%%% PBR_METAL_DEBUG: F_color=", F_color);
+
+	// --- Normal Distribution Function (D) - GGX ---
+	real_t D_nom = alpha_sq;
+	real_t D_denom_term = NdotH * NdotH * (alpha_sq - 1.0f) + 1.0f;
+	// Verwende eigene PI-Konstante
+	real_t D_denom = MY_PI * Math::max(D_denom_term * D_denom_term, TINY_FLOAT_CPP);
+	/*if (D_denom < TINY_FLOAT_CPP * 0.1f) { // Prüfe auf sehr kleinen Nenner
+		UtilityFunctions::printerr("%%%% PBR_METAL_DEBUG WARNING: D_denom is very small: ", D_denom);
+	}*/
+	real_t D_ggx = D_nom / D_denom;
+	// if (is_potentially_problematic_metal_hit) UtilityFunctions::print("%%%% PBR_METAL_DEBUG: D_ggx=", D_ggx, " (D_nom=", D_nom, ", D_denom=", D_denom, ")");
+	// --- Geometry Function (G) - Smith Schlick-GGX ---
+	real_t k_ggx = alpha / 2.0f; // Verwende alpha = roughness^2
+	real_t G1_v = NdotV / (NdotV * (1.0f - k_ggx) + k_ggx + TINY_FLOAT_CPP);
+	real_t G1_l = NdotL / (NdotL * (1.0f - k_ggx) + k_ggx + TINY_FLOAT_CPP);
+	real_t G_smith_ggx = G1_v * G1_l;
+	// if (is_potentially_problematic_metal_hit) UtilityFunctions::print("%%%% PBR_METAL_DEBUG: G_smith_ggx=", G_smith_ggx);
+	// --- Specular BRDF Term (Cook-Torrance) ---
+	// F * D * G / (4 * NdotL * NdotV)
+	real_t spec_denom = 4.0f * NdotV * NdotL + TINY_FLOAT_CPP; // Schützen
+	/*if (spec_denom < TINY_FLOAT_CPP * 0.1f) {
+		UtilityFunctions::printerr("%%%% PBR_METAL_DEBUG WARNING: spec_denom is very small: ", spec_denom);
+	}*/
+	// F_color ist Color, D und G sind float. Multipliziere F_color mit den Skalaren.
+	Color specular_brdf = F_color * (D_ggx * G_smith_ggx / spec_denom);
+	// if (is_potentially_problematic_metal_hit) UtilityFunctions::print("%%%% PBR_METAL_DEBUG: specular_brdf=", specular_brdf, " (spec_denom=", spec_denom, ")");
+	// --- Diffuse BRDF Term (Lambertian + Energieerhaltung) ---
+	real_t kd = (1.0f - metalness); // Diffus nur für Nichtmetalle
+	Color diffuse_energy_scale = Color(1, 1, 1).lerp(F_color, -1.0f); // (1 - F)
+	// Verwende eigene PI-Konstante
+	Color diffuse_brdf = base_albedo * (kd * (diffuse_energy_scale / MY_PI));
+	// if (is_potentially_problematic_metal_hit) UtilityFunctions::print("%%%% PBR_METAL_DEBUG: diffuse_brdf=", diffuse_brdf);
+	// --- Kombiniere und multipliziere mit Licht und NdotL ---
+	// Ausgehende Farbe = EintreffendesLicht * (DiffuseBRDF + SpecularBRDF) * NdotL
+	Color outgoing_radiance = light_radiance * (diffuse_brdf.clamp() + specular_brdf.clamp()) * NdotL;
+	// if (is_potentially_problematic_metal_hit) UtilityFunctions::print("%%%% PBR_METAL_DEBUG: outgoing_radiance=", outgoing_radiance);
+
+	/*if (is_potentially_problematic_metal_hit && (outgoing_radiance.r != outgoing_radiance.r || outgoing_radiance.g != outgoing_radiance.g || outgoing_radiance.b != outgoing_radiance.b)) {
+		UtilityFunctions::printerr("%%%% PBR_METAL_DEBUG ERROR: PBR produced NaN! Outgoing: ", outgoing_radiance);
+		// Hier könntest du noch mehr Details der Eingaben ausgeben, die zu NaN geführt haben.
+	}*/
+	return outgoing_radiance; // Kein Clamp hier nötig, da Licht schon skaliert ist
+}
+
+// --- NEU: Implementierung AABB Intersection (Slab Test) ---
+bool RayMathUtils::intersect_aabb(
+	const Vector3& ray_origin,
+	const Vector3& ray_direction_inv,
+	real_t ray_tmin,       // Eingangs-tmin (z.B. 0)
+	real_t ray_tmax,       // Eingangs-tmax (z.B. infinity)
+	const Vector3& aabb_min,
+	const Vector3& aabb_max
+) {
+	// Kopiere Eingangs-tmin/tmax, um sie zu modifizieren
+	real_t tmin = ray_tmin;
+	real_t tmax = ray_tmax;
+
+	// Schleife über X, Y, Z Achsen
+	for (int axis = 0; axis < 3; ++axis) {
+		// Hole Komponenten für diese Achse
+		real_t inv_dir = ray_direction_inv[axis];
+		real_t origin_axis = ray_origin[axis];
+		real_t min_bound = aabb_min[axis];
+		real_t max_bound = aabb_max[axis];
+
+		// Berechne Schnittpunkte t0 und t1 mit den AABB-Ebenen
+		real_t t0 = (min_bound - origin_axis) * inv_dir;
+		real_t t1 = (max_bound - origin_axis) * inv_dir;
+
+		// Stelle sicher, dass t0 der Eintritts- und t1 der Austrittspunkt ist
+		if (inv_dir < 0.0f) {
+			// Tausche t0 und t1, wenn Richtung negativ ist
+			real_t temp = t0;
+			t0 = t1;
+			t1 = temp;
+			// Alternativ: std::swap(t0, t1); (benötigt #include <algorithm>)
+		}
+
+		// Update des Gesamt-tmin und Gesamt-tmax Intervalls
+		tmin = Math::max(tmin, t0);
+		tmax = Math::min(tmax, t1);
+
+		// Früher Ausstieg: Wenn sich die Intervalle nicht mehr überlappen -> kein Treffer
+		if (tmax <= tmin) {
+			return false;
+		}
+	}
+
+	// Wenn die Schleife durchläuft, ohne dass tmax <= tmin wurde -> Treffer
+	return true;
+}
+
+// --- NEU: Implementierung Plane Intersection ---
+Dictionary RayMathUtils::intersect_plane(
+	const Vector3& ray_origin,
+	const Vector3& ray_direction,
+	const Vector3& v0, const Vector3& v1, const Vector3& v2,
+	const Vector3& n0, const Vector3& n1, const Vector3& n2,
+	const Vector3& face_normal
+) {
+	Dictionary hit_result;
+	hit_result["hit"] = false; // Standardmäßig kein Treffer
+
+	// 1. Ebenen-Intersection Test
+	real_t normal_dot_dir = face_normal.dot(ray_direction);
+
+	// Schutz gegen parallele Strahlen
+	if (std::abs(normal_dot_dir) < TINY_FLOAT_CPP) {
+		return hit_result; // Kein Treffer
+	}
+	if (normal_dot_dir > TINY_FLOAT_CPP) {
+		return hit_result;
+	} // Rückseite verwerfen
+	// Lambda (t-Wert) berechnen
+	real_t lambda = (v0 - ray_origin).dot(face_normal) / normal_dot_dir;
+
+	// Prüfen, ob Treffer hinter Strahlursprung liegt
+	if (lambda < RAY_EPSILON) {
+		return hit_result; // Kein Treffer
+	}
+
+	// Hit-Punkt berechnen
+	Vector3 hit_point = ray_origin + ray_direction * lambda;
+
+	// 2. Baryzentrische Koordinaten berechnen (Aufruf der C++ Funktion)
+	Dictionary bary = calculate_barycentric(hit_point, v0, v1, v2);
+
+	// 3. Prüfen, ob Punkt im Dreieck liegt
+	if (!bary.get("inside", false)) {
+		return hit_result; // Kein Treffer
+	}
+
+	// 4. Interpolierte Normale berechnen
+	Vector3 interpolated_normal = face_normal; // Fallback auf Face Normal
+	// Hole u,v,w aus bary Dictionary (stelle sicher, dass sie float sind)
+	real_t bary_u = static_cast<real_t>(bary["u"]);
+	real_t bary_v = static_cast<real_t>(bary["v"]);
+	real_t bary_w = static_cast<real_t>(bary["w"]);
+
+	// Versuche Interpolation nur, wenn Vertex-Normalen gültig scheinen
+	// (Dies ist eine einfache Prüfung, man könnte es robuster machen)
+	if (n0.length_squared() > TINY_FLOAT_CPP ||
+		n1.length_squared() > TINY_FLOAT_CPP ||
+		n2.length_squared() > TINY_FLOAT_CPP)
+	{
+		Vector3 temp_normal = (n0 * bary_u + n1 * bary_v + n2 * bary_w);
+		// Normalisiere nur, wenn nicht Null-Vektor
+		if (temp_normal.length_squared() > TINY_FLOAT_CPP) {
+			interpolated_normal = temp_normal.normalized();
+		}
+		// Ansonsten bleibt es face_normal
+	}
+
+	// 5. Erfolgreiches Ergebnis-Dictionary zusammenstellen
+	hit_result["hit"] = true;
+	hit_result["lambda"] = lambda;
+	hit_result["point"] = hit_point;
+	hit_result["normal"] = interpolated_normal;
+	hit_result["barycentric"] = bary; // Baryzentrische Koordinaten hinzufügen
+
+	return hit_result;
+}
+
+// --- NEU: Implementierung Sphere Intersection ---
+Dictionary RayMathUtils::intersect_sphere(
+	const Vector3& ray_origin,
+	const Vector3& ray_direction,
+	const Vector3& sphere_center,
+	const real_t sphere_radius
+) {
+	Dictionary hit_result;
+	hit_result["hit"] = false; // Standard
+
+	Vector3 oc = ray_origin - sphere_center;
+	real_t a = ray_direction.dot(ray_direction); // Sollte 1.0 sein, wenn ray_direction normalisiert ist
+	real_t b = 2.0f * oc.dot(ray_direction);
+	real_t c = oc.dot(oc) - sphere_radius * sphere_radius;
+
+	real_t discriminant = b * b - 4.0f * a * c;
+
+	if (discriminant < 0.0f) {
+		return hit_result; // Kein Schnittpunkt
+	}
+
+	real_t sqrt_d = Math::sqrt(discriminant);
+
+	// Finde den kleinsten positiven t-Wert (lambda)
+	real_t t1 = (-b - sqrt_d) / (2.0f * a);
+	real_t t2 = (-b + sqrt_d) / (2.0f * a);
+
+	real_t lambda = -1.0f; // Ungültiger Startwert
+
+	if (t1 > RAY_EPSILON) { // Prüfe t1 zuerst, da es näher ist
+		lambda = t1;
+	}
+	else if (t2 > RAY_EPSILON) { // Nur wenn t1 nicht gültig war
+		lambda = t2;
+	}
+
+	// Wenn kein gültiger positiver Schnittpunkt gefunden wurde
+	if (lambda < 0.0f) {
+		return hit_result; // Treffer liegt hinter dem Ursprung
+	}
+
+	// Treffer gefunden, berechne Details
+	Vector3 hit_point = ray_origin + ray_direction * lambda;
+	Vector3 normal = (hit_point - sphere_center).normalized();
+
+	hit_result["hit"] = true;
+	hit_result["lambda"] = lambda;
+	hit_result["point"] = hit_point;
+	hit_result["normal"] = normal;
+
+	return hit_result;
+}
+
+Color RayMathUtils::sample_texture_cpp(
+	const Ref<Image>& p_image,
+	const Vector2& p_uv
+) {
+	if (p_image.is_null() || p_image->is_empty()) {
+		return Color(1, 0, 1); // Magenta als Fehler-/Fallback-Farbe für fehlendes Bild
+	}
+
+	// Hole Bildgröße (einmalig)
+	int width = p_image->get_width();
+	int height = p_image->get_height();
+
+	if (width == 0 || height == 0) {
+		return Color(1, 0, 1); // Fehlerfarbe bei ungültiger Bildgröße
+	}
+
+	// UV-Koordinaten clippen und skalieren (wie in deiner GDScript-Version)
+	// Godot's Image::get_pixel(x,y) erwartet Integer-Koordinaten.
+	// Es gibt auch Image::get_pixelv(Vector2i pos)
+	// Standard-Sampling: Nächster Nachbar (Nearest Neighbor)
+	// Für bilineares Filtering etc. müsste man manuell interpolieren.
+
+	real_t u = p_uv.x;
+	real_t v = p_uv.y;
+
+	//v = 1.0f -v;
+
+	// Einfaches Clamping und Wiederholung (Wrap-Around), Standard für UVs
+	// Alternativ: striktes Clamping auf [0,1] ohne Wiederholung, je nach Bedarf
+	u = Math::fposmod(u, 1.0f); // u = u - floor(u) -> [0, 1)
+	v = Math::fposmod(v, 1.0f); // v = v - floor(v) -> [0, 1)
+
+	// Konvertiere UVs zu Pixelkoordinaten
+	// (width - 1) und (height - 1) für korrekte Indizierung bei Skalierung
+	int px = static_cast<int>(u * (width - 1) + 0.5f);   // +0.5f für Rundung zum nächsten Pixel
+	int py = static_cast<int>(v * (height - 1) + 0.5f);
+
+	// Sicherstellen, dass Pixelkoordinaten im gültigen Bereich sind (sollte durch fposmod nicht nötig sein, aber doppelt sicher)
+	px = Math::clamp(px, 0, width - 1);
+	py = Math::clamp(py, 0, height - 1);
+
+	// Hole Pixel
+	// Du musst sicherstellen, dass das Bild nicht komprimiert ist oder
+	// vorher dekomprimiert wurde, wenn get_pixel direkt verwendet wird.
+	// Für Standardformate wie PNG/JPG, die von Godot geladen wurden, sollte das passen.
+	// Image::get_pixel() ist relativ sicher.
+	return p_image->get_pixel(px, py);
+}
+Dictionary RayMathUtils::calculate_refraction_direction_cpp(
+	const Vector3& incident_dir_norm,
+	const Vector3& N_corrected,
+	real_t n1,
+	real_t n2
+) {
+	Dictionary result;
+	if (std::abs(n2) < TINY_FLOAT_CPP) { // Schutz vor Division durch Null für eta
+		result["tir"] = true; // Kann nicht in ein Medium mit IOR 0 eintreten
+		result["direction"] = Vector3(0, 0, 0);
+		return result;
+	}
+
+	real_t eta = n1 / n2;
+	real_t cos_theta_i = -N_corrected.dot(incident_dir_norm); // incident_dir_norm sollte auf N_corrected zeigen
+
+	// Clamp cos_theta_i, um numerische Probleme an Kanten zu vermeiden (obwohl es für korrekte Vektoren positiv sein sollte)
+	// Wenn cos_theta_i < 0, bedeutet das, der Strahl kommt von "hinter" der N_corrected, was nicht passieren sollte,
+	// wenn N_corrected richtig gesetzt wurde (zeigt immer in die Richtung, aus der der Strahl kam).
+	// Sicherer ist, den Absolutwert zu nehmen oder sicherzustellen, dass die Eingangsvektoren korrekt sind.
+	// Für den Moment halten wir uns an deine GDScript-Logik, die cos_theta_i direkt verwendet.
+	// cos_theta_i = Math::clamp(cos_theta_i, -1.0f, 1.0f); // Wie in GDScript, obwohl idealerweise >= 0
+
+	real_t sin2_theta_t = eta * eta * (1.0f - cos_theta_i * cos_theta_i);
+
+	if (sin2_theta_t > 1.0f + TINY_FLOAT_CPP) { // TIR (mit kleiner Toleranz für FP-Fehler)
+		result["tir"] = true;
+		result["direction"] = Vector3(0, 0, 0); // Keine Richtung bei TIR
+		return result;
+	}
+
+	// Vermeide sqrt von negativen Zahlen durch FP-Fehler, die sin2_theta_t knapp > 1 machen könnten
+	sin2_theta_t = Math::max(0.0f, sin2_theta_t);
+	real_t cos_theta_t = Math::sqrt(1.0f - sin2_theta_t);
+
+	// Refraktions-Vektor-Formel
+	Vector3 refracted_dir = eta * incident_dir_norm + (eta * cos_theta_i - cos_theta_t) * N_corrected;
+
+	result["tir"] = false;
+	result["direction"] = refracted_dir.normalized(); // Wichtig: Ergebnis normalisieren
+	return result;
+}
+
+Color RayMathUtils::apply_absorption_cpp(
+	const Color& p_current_color,
+	real_t distance_in_medium,
+	const Color& p_absorption_color,
+	real_t p_absorption_density
+) {
+	if (p_absorption_density < TINY_FLOAT_CPP || distance_in_medium < RAY_EPSILON) {
+		return p_current_color; // Keine nennenswerte Absorption
+	}
+
+	// Beer-Lambert Law: T = exp(-sigma * d)
+	// sigma ist der Absorptionskoeffizient. Er wird oft als -ln(absorption_color_channel) * density interpretiert.
+	// Dies bedeutet, dass die absorption_color die Farbe ist, die "übrig bleibt" nach einer Einheitsdistanz
+	// bei einer bestimmten Dichte, oder umgekehrt, es ist die Farbe, die absorbiert wird.
+	// Die übliche Formulierung für farbige Absorption ist, dass die 'absorption_color'
+	// die Farbe ist, die das Licht annimmt, wenn es durch das Material geht.
+	// Hellere Werte in absorption_color bedeuten weniger Absorption dieses Kanals.
+
+	// Berechnung von sigma (Absorptionskoeffizient pro Farbkanal)
+	// Ein kleiner Wert (nahe 0, aber nicht 0) für einen Farbkanal in p_absorption_color
+	// bedeutet, dass dieser Farbkanal stark absorbiert wird.
+	// Ein Wert von 1.0 bedeutet keine Absorption dieses Kanals.
+	// Logarithmus von 0 ist undefiniert, daher max mit kleinem Wert.
+	real_t sigma_r = -Math::log(Math::max(p_absorption_color.r, 0.0001f)) * p_absorption_density;
+	real_t sigma_g = -Math::log(Math::max(p_absorption_color.g, 0.0001f)) * p_absorption_density;
+	real_t sigma_b = -Math::log(Math::max(p_absorption_color.b, 0.0001f)) * p_absorption_density;
+
+	// Dämpfung für jeden Kanal
+	real_t att_r = Math::exp(-sigma_r * distance_in_medium);
+	real_t att_g = Math::exp(-sigma_g * distance_in_medium);
+	real_t att_b = Math::exp(-sigma_b * distance_in_medium);
+
+	return Color(
+		p_current_color.r * att_r,
+		p_current_color.g * att_g,
+		p_current_color.b * att_b,
+		p_current_color.a // Alpha beibehalten
+	).clamp();
+}
+
+real_t RayMathUtils::calculate_fresnel_dielectric_cpp(
+	const Vector3& incident_dir,    // Eingehender Strahlvektor (normalisiert, zeigt auf die Oberfläche)
+	const Vector3& surface_normal,  // Oberflächennormale (normalisiert, zeigt von der Oberfläche weg)
+	real_t ior_material,            // IOR des Materials, in das der Strahl eintreten würde (z.B. Glas = 1.5)
+	real_t ior_incident             // IOR des Mediums, aus dem der Strahl kommt (z.B. Luft = 1.0)
+) {
+	// Annahme: incident_dir und surface_normal sind bereits normalisiert.
+	// Für Robustheit könnte man sie hier nochmal normalisieren, aber das kostet Performance.
+	// Vector3 inc_dir_norm = incident_dir.normalized();
+	// Vector3 surf_norm_norm = surface_normal.normalized();
+
+	real_t n1 = ior_incident;
+	real_t n2 = ior_material;
+	Vector3 N_geom_corrected = surface_normal; // Die Normale, die für die Winkelberechnung verwendet wird
+
+	// Kosinus des Einfallswinkels (zwischen einfallendem Strahl und Normalen)
+	// incident_dir zeigt *auf* die Oberfläche. surface_normal zeigt *von* der Oberfläche weg.
+	// Das Skalarprodukt ist cos(phi), wobei phi der Winkel zwischen ihnen ist.
+	// Für den Schlick-Fresnel brauchen wir den Kosinus des Winkels zwischen Strahl und Normalen,
+	// wobei der Strahl als "von der Oberfläche weggehend" oder "in die Oberfläche eintretend" betrachtet wird.
+	// Es ist üblich, cos_theta als dot(-incident_dir, N_geom_corrected) oder abs(dot(incident_dir, N_geom_corrected))
+	// zu nehmen, je nach Konvention. Wichtig ist, dass cos_theta positiv ist für die Schlick-Formel.
+
+	real_t cos_i = incident_dir.dot(surface_normal); // Ist negativ, wenn Strahl von außen kommt
+
+	if (cos_i > 0.0f) {
+		// Strahl kommt von "innen" (aus dem Material mit ior_material), z.B. beim Verlassen des Glases.
+		// Tausche die Brechungsindizes.
+		real_t temp_ior = n1;
+		n1 = n2;
+		n2 = temp_ior;
+		// Die Normale muss umgedreht werden, damit sie immer noch "aus" dem Medium zeigt,
+		// aus dem der Strahl gerade kommt (relativ zur Grenzfläche).
+		N_geom_corrected = -surface_normal;
+		cos_i = incident_dir.dot(N_geom_corrected); // cos_i wird jetzt wieder negativ sein (oder 0)
+		// oder man nimmt direkt den schon berechneten cos_i und arbeitet mit n1/n2 entsprechend
+	}
+	// Nach dieser Korrektur (falls nötig) ist n1 immer der IOR des Mediums, aus dem der Strahl kommt,
+	// und n2 der IOR des Mediums, in das er eintritt.
+	// N_geom_corrected zeigt vom eintretenden Medium weg.
+	// cos_i ist incident_dir.dot(N_geom_corrected_für_eintritt_von_außen)
+	// oder incident_dir.dot(-N_geom_corrected_für_eintritt_von_innen), also immer <= 0.
+
+	// Schlick's Approximation
+	// R0 = Reflexionskoeffizient bei senkrechtem Einfall (cos_theta = 1)
+	real_t r0_num = (n1 - n2);
+	real_t r0_den = (n1 + n2);
+	if (std::abs(r0_den) < TINY_FLOAT_CPP) { // Vermeide Division durch Null
+		return 1.0f; // Theoretisch vollständige Reflexion, wenn IORs gleich sind
+	}
+	real_t r0 = (r0_num * r0_num) / (r0_den * r0_den); // ( (n1-n2)/(n1+n2) )^2
+
+	// Der Winkel für die Schlick-Formel ist der Winkel zum Lot.
+	// Wenn cos_i = incident_dir.dot(surface_normal) (und negativ ist für Eintritt von außen),
+	// dann ist cos_theta_for_schlick = -cos_i.
+	// Wenn der Strahl von innen kommt und wir die Normale schon geflippt haben,
+	// ist cos_i = incident_dir.dot(-surface_normal) (auch negativ),
+	// also cos_theta_for_schlick = -cos_i.
+	// Wichtig: cos_theta_for_schlick muss im Bereich [0, 1] sein.
+	real_t cos_theta_schlick = -cos_i; // Da cos_i (mit korrekter Normalen) <= 0 ist.
+	if (n1 > n2) { // Strahl geht von dichterem zu dünnerem Medium (z.B. Glas zu Luft)
+		// Prüfe auf Total Internal Reflection (TIR)
+		real_t eta = n1 / n2; // Relativer Brechungsindex
+		real_t sin2_theta_t = eta * eta * (1.0f - cos_theta_schlick * cos_theta_schlick); // sin_theta_t^2 nach Snellius
+		if (sin2_theta_t > 1.0f) {
+			return 1.0f; // Vollständige Reflexion bei TIR
+		}
+		// Für den Fall, dass keine TIR auftritt, muss der cos_theta für die Schlick-Formel
+		// eventuell angepasst werden, wenn man durch das dichtere Medium schaut.
+		// Die Standard-Schlick-Formel verwendet den Winkel im selteneren Medium.
+		// Eine übliche Vereinfachung ist, den cos_theta_schlick (Winkel im Medium n1) zu verwenden.
+		// Wenn TIR nicht auftritt, kann man den Brechungswinkel cos_theta_t berechnen:
+		// real_t cos_theta_t_internal = Math::sqrt(Math::max(0.0f, 1.0f - sin2_theta_t));
+		// Und dann den Schlick-Term mit cos_theta_t_internal berechnen.
+		// Aber oft wird einfach der cos_theta_schlick aus dem aktuellen Medium genommen.
+		// Für diese Implementierung bleiben wir bei der einfacheren Variante, die den
+		// Kosinus des Einfallswinkels (oder Austrittswinkels) im aktuellen Medium n1 verwendet.
+	}
+
+	// Clamp cos_theta_schlick für die Potenzfunktion
+	cos_theta_schlick = Math::clamp(cos_theta_schlick, 0.0f, 1.0f);
+
+	real_t term = 1.0f - cos_theta_schlick;
+	real_t fresnel = r0 + (1.0f - r0) * Math::pow(term, 5.0f);
+
+	return Math::clamp(fresnel, 0.0f, 1.0f);
+}
+
+real_t RayMathUtils::get_halton_sequence_value_cpp(int index, int base) {
+	real_t result = 0.0f;
+	real_t f = 1.0f;
+	int i = index + 1; // Halton ist oft 1-basiert für die Formel, index hier 0-basiert
+
+	while (i > 0) {
+		f /= static_cast<real_t>(base);
+		result += f * static_cast<real_t>(i % base);
+		i /= base; // Integer-Division
+	}
+	return result;
+}
+
+real_t calculate_color_variance(const std::vector<Color>& samples) {
+	if (samples.size() < 2) return 0.0f;
+	size_t count = samples.size();
+	double sum_r = 0, sum_g = 0, sum_b = 0;
+	double sum_sq_r = 0, sum_sq_g = 0, sum_sq_b = 0;
+
+	for (const auto& c : samples) {
+		sum_r += c.r; sum_g += c.g; sum_b += c.b;
+		sum_sq_r += c.r * c.r;
+		sum_sq_g += c.g * c.g;
+		sum_sq_b += c.b * c.b;
+	}
+	double inv_count = 1.0 / static_cast<double>(count);
+	real_t var_r = static_cast<real_t>((sum_sq_r * inv_count) - Math::pow(sum_r * inv_count, 2.0));
+	real_t var_g = static_cast<real_t>((sum_sq_g * inv_count) - Math::pow(sum_g * inv_count, 2.0));
+	real_t var_b = static_cast<real_t>((sum_sq_b * inv_count) - Math::pow(sum_b * inv_count, 2.0));
+
+	// Max Varianz der Kanäle oder Durchschnitt etc.
+	return Math::max(var_r, Math::max(var_g, var_b));
+}
+
+
+Color RayMathUtils::adaptive_sample_pixel_cpp(
+	int px, int py,
+	int min_samples, int max_samples, real_t variance_threshold,
+	real_t fov_scale, real_t aspect_ratio, const Vector2& image_size,
+	const Vector3& camera_pos,
+	const Basis& camera_basis, // Der neue Parameter
+	const Ref<RayTracerInstanceCPP>& tracer_instance_cpp,
+	const Ref<RandomNumberGenerator>& p_rng
+) {
+	if (tracer_instance_cpp.is_null()) {
+		UtilityFunctions::printerr("Adaptive Sampling: RayTracerInstanceCPP is null.");
+		return Color(1, 0, 1); // Fehlerfarbe
+	}
+
+	std::vector<Color> sample_colors;
+	sample_colors.reserve(max_samples); // Gut für Performance
+	Color accumulated_color(0, 0, 0, 0); // Initialisiere auch Alpha mit 0
+	int current_sample_count = 0;
+
+	int halton_base_x = 2; // Oder andere Primzahlen
+	int halton_base_y = 3;
+
+	// --- Mindestens min_samples ---
+	for (int i = 0; i < min_samples; ++i) {
+		real_t jitter_x = get_halton_sequence_value_cpp(i, halton_base_x) - 0.5f;
+		real_t jitter_y = get_halton_sequence_value_cpp(i, halton_base_y) - 0.5f;
+
+		real_t u_norm = (2.0f * (static_cast<real_t>(px) + jitter_x) / image_size.x - 1.0f);
+		real_t v_norm = (1.0f - 2.0f * (static_cast<real_t>(py) + jitter_y) / image_size.y);
+
+		Vector3 ray_dir_camera_space(
+			-u_norm * aspect_ratio * fov_scale, // Negiere die X-Komponente
+			v_norm * fov_scale,
+			-1.0f
+		);
+		Vector3 ray_dir_world_space = camera_basis.xform(ray_dir_camera_space).normalized();
+
+		Variant result_color_v = tracer_instance_cpp->trace_ray_internal(camera_pos, ray_dir_world_space, 0);
+
+		if (result_color_v.get_type() == Variant::COLOR) {
+			Color sample_c = result_color_v;
+			sample_colors.push_back(sample_c);
+			accumulated_color += sample_c;
+		}
+		else {
+			sample_colors.push_back(Color(1, 0, 1)); // Fehlerfarbe
+			accumulated_color += Color(1, 0, 1);
+		}
+		current_sample_count++;
+	}
+
+	// --- Adaptive Phase ---
+	while (current_sample_count < max_samples) {
+		// Varianzberechnung und Abbruchbedingung nur, wenn schon min_samples erreicht wurden
+		if (current_sample_count >= min_samples) {
+			real_t variance = calculate_color_variance(sample_colors);
+			if (variance < variance_threshold) {
+				break; // Frühzeitiger Abbruch
+			}
+		}
+
+		real_t jitter_x = get_halton_sequence_value_cpp(current_sample_count, halton_base_x) - 0.5f;
+		real_t jitter_y = get_halton_sequence_value_cpp(current_sample_count, halton_base_y) - 0.5f;
+
+		real_t u_norm = (2.0f * (static_cast<real_t>(px) + jitter_x) / image_size.x - 1.0f);
+		real_t v_norm = (1.0f - 2.0f * (static_cast<real_t>(py) + jitter_y) / image_size.y);
+
+		// Erzeuge den Strahl im lokalen Kameraraum (genau wie oben)
+
+		Vector3 ray_dir_camera_space(
+			-u_norm * aspect_ratio * fov_scale, // Negiere die X-Komponente
+			v_norm * fov_scale,
+			-1.0f
+		);
+		Vector3 ray_dir_world_space = camera_basis.xform(ray_dir_camera_space).normalized();
+
+		// Rufe trace_ray_internal mit der transformierten Richtung auf
+		Variant result_color_v = tracer_instance_cpp->trace_ray_internal(camera_pos, ray_dir_world_space, 0);
+
+		if (result_color_v.get_type() == Variant::COLOR) {
+			Color sample_c = result_color_v;
+			sample_colors.push_back(sample_c);
+			accumulated_color += sample_c;
+		}
+		else {
+			sample_colors.push_back(Color(1, 0, 1));
+			accumulated_color += Color(1, 0, 1);
+		}
+		current_sample_count++;
+	}
+
+	if (current_sample_count == 0) return Color(0, 0, 0, 1); // Schwarz und undurchsichtig
+	return accumulated_color / static_cast<real_t>(current_sample_count);
+}
+
+// Implementierung von intersect_triangle_any_hit (Möller-Trumbore)
+bool RayMathUtils::intersect_triangle_any_hit(
+	const Vector3& ray_origin,
+	const Vector3& ray_direction,
+	const Vector3& v0, const Vector3& v1, const Vector3& v2,
+	real_t tmin,
+	real_t tmax
+) {
+	const real_t EPSILON_MT = 1e-8f; // Kleiner Epsilon für den Algorithmus selbst
+	Vector3 edge1 = v1 - v0;
+	Vector3 edge2 = v2 - v0;
+	Vector3 h = ray_direction.cross(edge2);
+	real_t a = edge1.dot(h);
+
+	if (a > -EPSILON_MT && a < EPSILON_MT) {
+		return false; // Strahl ist parallel zum Dreieck
+	}
+
+	real_t f = 1.0f / a;
+	Vector3 s = ray_origin - v0;
+	real_t u = f * s.dot(h);
+
+	if (u < 0.0f || u > 1.0f) {
+		return false;
+	}
+
+	Vector3 q = s.cross(edge1);
+	real_t v = f * ray_direction.dot(q);
+
+	if (v < 0.0f || u + v > 1.0f) {
+		return false;
+	}
+
+	// An dieser Stelle wissen wir, dass der Strahl das Dreieck schneidet.
+	// Jetzt berechnen wir t, um zu sehen, ob es im gültigen Bereich liegt.
+	real_t t = f * edge2.dot(q);
+
+	if (t > tmin && t < tmax) {
+		// Treffer innerhalb des gültigen Distanzbereichs
+		return true;
+	}
+	else {
+		// Treffer, aber außerhalb des Bereichs
+		return false;
+	}
+}

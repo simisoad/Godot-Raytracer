@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RaytracingMaterial" load_steps=5 format=3 uid="uid://cosmng8m0bose"]
+
+[ext_resource type="Texture2D" uid="uid://bckmteqfgmvsn" path="res://Models/Ammo/Textures/7.62x39FMJ_Albedo.png" id="1_rrexa"]
+[ext_resource type="Texture2D" uid="uid://klyi8j5dlki3" path="res://Models/Ammo/Textures/7.62x39FMJ_Normal.png" id="2_djq1i"]
+[ext_resource type="Script" uid="uid://bc81mcrv666wr" path="res://Material/mymaterial.gd" id="3_2ia8r"]
+[ext_resource type="Texture2D" uid="uid://so7dtnpfnf38" path="res://Models/Ammo/Textures/7.62x39FMJ_Roughness.png" id="3_djq1i"]
+
+[resource]
+script = ExtResource("3_2ia8r")
+color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("1_rrexa")
+normal_texture = ExtResource("2_djq1i")
+roughness = 0.0
+roughness_texture = ExtResource("3_djq1i")
+metalness = 1.0
+emission_strength = 0.0
+transparency = 0.0
+refractive_index = 1.5
+absorption_color = Color(1, 1, 1, 1)
+absorption_density = 0.0
+metadata/_custom_type_script = "uid://bc81mcrv666wr"

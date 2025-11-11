@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="RaytracingMaterial" load_steps=6 format=3 uid="uid://cnghex1gl7aew"]
+
+[ext_resource type="Image" uid="uid://do5nkuqfonjcb" path="res://Models/AK47/textures/Wood/AK-47_Woods_Albedo.png" id="1_yro3p"]
+[ext_resource type="Image" uid="uid://bkim4ngmqtls0" path="res://Models/AK47/textures/Wood/AK-47_Woods_Metalness.png" id="2_hrn35"]
+[ext_resource type="Image" uid="uid://b35qxb57i61vh" path="res://Models/AK47/textures/Wood/AK-47_Woods_Normal2.png" id="3_756af"]
+[ext_resource type="Image" uid="uid://jl72y0y15m5l" path="res://Models/AK47/textures/Wood/AK-47_Woods_rouhgness.png" id="4_lkkks"]
+[ext_resource type="Script" uid="uid://bc81mcrv666wr" path="res://Material/mymaterial.gd" id="5_u5apc"]
+
+[resource]
+script = ExtResource("5_u5apc")
+color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("1_yro3p")
+normal_texture = ExtResource("3_756af")
+roughness = 0.5
+roughness_texture = ExtResource("4_lkkks")
+metalness = 0.0
+metalness_texture = ExtResource("2_hrn35")
+emission_strength = 0.0
+transparency = 0.0
+refractive_index = 1.5
+absorption_color = Color(1, 1, 1, 1)
+absorption_density = 0.0
+metadata/_custom_type_script = "uid://bc81mcrv666wr"

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="RaytracingMaterial" load_steps=2 format=3 uid="uid://bl6ik5lilhk4o"]
+
+[ext_resource type="Script" uid="uid://bc81mcrv666wr" path="res://Material/mymaterial.gd" id="1_wjy6a"]
+
+[resource]
+script = ExtResource("1_wjy6a")
+color = Color(0.288518, 0.288518, 0.288518, 1)
+roughness = 1.0
+metalness = 0.0
+emission_strength = 0.0
+transparency = 0.0
+refractive_index = 1.5
+absorption_color = Color(1, 1, 1, 1)
+absorption_density = 0.0
+metadata/_custom_type_script = "uid://bc81mcrv666wr"
